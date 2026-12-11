@@ -19,9 +19,20 @@ const isValidAuthToken = async (req, res, next, { userModel, jwtSecret = 'JWT_SE
         jwtExpired: true,
       });
 
-    const verified = jwt.verify(token, process.env[jwtSecret]);
+    let verified;
+    try {
+      verified = jwt.verify(token, process.env[jwtSecret]);
+    } catch (error) {
+      if (!['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name)) throw error;
+      return res.status(401).json({
+        success: false,
+        result: null,
+        message: 'Invalid or expired authentication token.',
+        jwtExpired: true,
+      });
+    }
 
-    if (!verified)
+    if (!verified || typeof verified.id !== 'string' || !verified.id)
       return res.status(401).json({
         success: false,
         result: null,
@@ -34,11 +45,11 @@ const isValidAuthToken = async (req, res, next, { userModel, jwtSecret = 'JWT_SE
 
     const [user, userPassword] = await Promise.all([userPromise, userPasswordPromise]);
 
-    if (!user)
+    if (!user || !user.enabled || !userPassword || !Array.isArray(userPassword.loggedSessions))
       return res.status(401).json({
         success: false,
         result: null,
-        message: "User doens't Exist, authorization denied.",
+        message: "Account or session unavailable, authorization denied.",
         jwtExpired: true,
       });
 
@@ -60,8 +71,7 @@ const isValidAuthToken = async (req, res, next, { userModel, jwtSecret = 'JWT_SE
     return res.status(500).json({
       success: false,
       result: null,
-      message: error.message,
-      error: error,
+      message: 'Authentication service unavailable.',
       controller: 'isValidAuthToken',
       jwtExpired: true,
     });
